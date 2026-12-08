@@ -57,24 +57,32 @@ class EcovacsEntity[CapabilityEntityT](Entity):
     def device_info(self) -> DeviceInfo | None:
         """Return device specific attributes."""
         device_info = self._device.device_info
-        info = DeviceInfo(
+
+        # Every field goes into the constructor, none is set on the result:
+        # since HA 2026.12 DeviceInfo is a dataclass, and setting a field by key
+        # logs a deprecation warning and stops working in 2027.12. The optional
+        # fields are passed only when the device reports them, never as None,
+        # because None is a value the registry stores while an absent field
+        # leaves the registry's value alone. Building keyword arguments works on
+        # the TypedDict that older releases still have as well.
+        optional: dict[str, Any] = {}
+        if nick := device_info.get("nick"):
+            optional["name"] = nick
+
+        if model := device_info.get("deviceName"):
+            optional["model"] = model
+
+        if mac := self._device.mac:
+            optional["connections"] = {(dr.CONNECTION_NETWORK_MAC, mac)}
+
+        return DeviceInfo(
             identifiers={(DOMAIN, device_info["did"])},
             manufacturer="Ecovacs",
             sw_version=self._device.fw_version,
             serial_number=device_info["name"],
             model_id=device_info["class"],
+            **optional,
         )
-
-        if nick := device_info.get("nick"):
-            info["name"] = nick
-
-        if model := device_info.get("deviceName"):
-            info["model"] = model
-
-        if mac := self._device.mac:
-            info["connections"] = {(dr.CONNECTION_NETWORK_MAC, mac)}
-
-        return info
 
     @override
     async def async_added_to_hass(self) -> None:
