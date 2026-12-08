@@ -1,4 +1,4 @@
-"""The shared command wrapper on the entity base class.
+"""The entity base class: the shared command wrapper and the device info.
 
 Imports Home Assistant, so the imports live inside the tests and the file is
 marked ``requires_ha``. The source of truth is CI on ubuntu-latest.
@@ -236,3 +236,92 @@ async def test_an_unlocked_mower_gets_its_commands() -> None:
     assert await entity._execute_command(CleanMower(CleanAction.START)) is True
 
     device.execute_command.assert_awaited_once()
+
+
+def _device_info_entity(
+    *, nick: str | None, device_name: str | None, mac: str | None
+) -> object:
+    """An entity whose device reports the optional fields given; None is absent."""
+    from unittest.mock import MagicMock
+
+    from homeassistant.helpers.entity import EntityDescription
+
+    from custom_components.ecovacs_mower.entity import EcovacsEntity
+
+    class _Entity(EcovacsEntity[object]):
+        entity_description = EntityDescription(key="test")
+
+    api_info = {"did": "test-did", "name": "test-serial", "class": "77atlz"}
+    if nick is not None:
+        api_info["nick"] = nick
+    if device_name is not None:
+        api_info["deviceName"] = device_name
+    device = MagicMock()
+    device.device_info = api_info
+    device.fw_version = "1.0.0"
+    device.mac = mac
+    return _Entity(device, object())
+
+
+def _expected_device_info(**optional: object) -> object:
+    """The device info of ``_device_info_entity``, with *optional* on top."""
+    from homeassistant.helpers.device_registry import DeviceInfo
+
+    from custom_components.ecovacs_mower.const import DOMAIN
+
+    return DeviceInfo(
+        identifiers={(DOMAIN, "test-did")},
+        manufacturer="Ecovacs",
+        sw_version="1.0.0",
+        serial_number="test-serial",
+        model_id="77atlz",
+        **optional,
+    )
+
+
+async def test_device_info_carries_the_reported_name_model_and_mac() -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    entity = _device_info_entity(
+        nick="GOAT", device_name="GOAT G1", mac="00:00:00:00:00:01"
+    )
+
+    assert entity.device_info == _expected_device_info(
+        name="GOAT",
+        model="GOAT G1",
+        connections={(dr.CONNECTION_NETWORK_MAC, "00:00:00:00:00:01")},
+    )
+
+
+async def test_device_info_leaves_unreported_fields_unset() -> None:
+    """Absent, not None: None is a value the registry would store.
+
+    The comparison tells the two apart on both shapes of ``DeviceInfo``: a
+    missing key on the TypedDict of older releases, ``Undefined`` on the
+    dataclass of 2026.12 and later.
+    """
+    entity = _device_info_entity(nick=None, device_name=None, mac=None)
+
+    assert entity.device_info == _expected_device_info()
+
+
+async def test_device_info_is_never_set_by_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """HA 2026.12 made ``DeviceInfo`` a dataclass that warns when a field is set
+    by key, and 2027.12 drops that. The release CI installs still has the
+    TypedDict, which takes it silently, so a dict that refuses it stands in for
+    ``DeviceInfo`` here.
+    """
+    from custom_components.ecovacs_mower import entity as entity_module
+
+    class _NoItemAssignment(dict):
+        def __setitem__(self, key: str, value: object) -> None:
+            raise AssertionError(f"DeviceInfo[{key!r}] set after construction")
+
+    monkeypatch.setattr(entity_module, "DeviceInfo", _NoItemAssignment)
+    entity = _device_info_entity(
+        nick="GOAT", device_name="GOAT G1", mac="00:00:00:00:00:01"
+    )
+
+    assert {"name", "model", "connections"} <= set(entity.device_info)
