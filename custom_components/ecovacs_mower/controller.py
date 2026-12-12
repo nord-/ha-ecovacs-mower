@@ -146,6 +146,8 @@ class EcovacsController:
                 ),
                 config[CONF_USERNAME],
                 md5(config[CONF_PASSWORD]),
+                # Only Ecovacs' own servers get login2; see the config flow.
+                password=None if rest_url else config[CONF_PASSWORD],
                 account_credentials=config.get(CONF_CREDENTIALS),
                 on_account_credentials=on_account_credentials_changed,
             )
