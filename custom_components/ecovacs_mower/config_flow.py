@@ -188,6 +188,9 @@ class EcovacsMowerConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             user_input[CONF_USERNAME],
             md5(user_input[CONF_PASSWORD]),
+            # login2 is the Ecovacs app's login; a self-hosted server speaks
+            # the older protocol the library implements, so it keeps that.
+            password=None if self_hosted else user_input[CONF_PASSWORD],
             account_credentials=user_input.get(CONF_CREDENTIALS),
         )
         return self._authenticator
