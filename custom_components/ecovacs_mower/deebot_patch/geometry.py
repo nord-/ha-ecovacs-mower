@@ -267,13 +267,25 @@ def _corridors(elements: list[str]) -> list[Polygon]:
     record 2 has held: it carries commas, where every other dialect leads
     with a plain id — firmware 1.36's retrace of the outline (``129``) and
     its islands (``100``…) included, which must not be read as passages.
+
+    Firmware 1.17 sends the passage as a point list instead, like its
+    outlines: ``<id>,<from>,<to>;<x,y>;<x,y>;…`` — 591 points at the 50 mm
+    grid step on a GOAT O800 RTK (``2px96q``, fw 1.17.11). Read as a chain
+    code, the digits of the coordinates turned into 50 mm steps, so the
+    passage started at the right spot and then wandered off the map. The
+    third field decides, as in ``_is_point_list_dialect``: a chain code
+    holds no comma.
     """
     corridors: list[Polygon] = []
     for element in elements:
         fields = element.split(";")
         if len(fields) < 3 or "," not in fields[0]:
             continue
-        if points := chain_to_points(";".join(fields[1:])):
+        if "," in fields[2]:
+            points = _points(";".join(fields[1:]))
+        else:
+            points = chain_to_points(";".join(fields[1:]))
+        if points:
             corridors.append(points)
     return corridors
 
