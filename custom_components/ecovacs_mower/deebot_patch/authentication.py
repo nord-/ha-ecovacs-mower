@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Any
 from deebot_client.authentication import Authenticator, _AuthClient
 from deebot_client.exceptions import AuthenticationError
 
+from .login2 import install_login2, missing_login2_members
+
 if TYPE_CHECKING:
     from deebot_client.models import Credentials
 
@@ -67,6 +69,7 @@ class AccountAuthenticator(Authenticator):
         *args: Any,
         account_credentials: dict[str, str] | None = None,
         on_account_credentials: Callable[[dict[str, str]], None] | None = None,
+        password: str | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize, optionally seeded with a persisted account pair.
@@ -78,6 +81,9 @@ class AccountAuthenticator(Authenticator):
         token based login re-affirming the same pair, so a caller wiring it to
         ``async_update_entry`` does not rewrite the entry on every routine
         token refresh.
+
+        ``password`` is the plain password, which login2 encrypts; without it
+        the library's own ``user/login`` and device verification are used.
         """
         # Local import: the package imports this module, so this cannot be a
         # top level one. By the time an authenticator is built the package is
@@ -95,6 +101,17 @@ class AccountAuthenticator(Authenticator):
             )
 
         client = self._auth_client
+        # With the plain password the password login becomes the app's login2
+        # and its email risk check (login2.py). It goes in first, so that the
+        # token login below falls back to login2 rather than to user/login.
+        if password is not None:
+            if missing := missing_login2_members():
+                _fail(
+                    f"deebot_client.authentication._AuthClient has no "
+                    f"{', '.join(missing)} for the login2 patch"
+                )
+            install_login2(client, password)
+
         complete_login = getattr(client, COMPLETE_LOGIN)
         password_login = client.login
 
