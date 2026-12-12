@@ -198,6 +198,25 @@ def test_parse_map_info_reads_the_corridors_between_areas() -> None:
     ]
 
 
+def test_parse_map_info_reads_a_point_list_corridor() -> None:
+    # Firmware 1.17 sends the passage as a point list, like its outlines:
+    # "2,1,2;-6200,16900;-6200,16950;…", 591 points at the 50 mm grid step
+    # on a GOAT O800 RTK (2px96q, fw 1.17.11). Read as a chain code, the
+    # digits of the coordinates became 50 mm steps: 3219 points ending at
+    # (-27450, 56050), far off the map, where the passage really ends at
+    # the second lawn. The geometry here is synthetic, in the same shape.
+    corridor = [(-6200, 16900 + 50 * i) for i in range(20)]
+    corridor += [(-6200 + 50 * i, 17850) for i in range(1, 31)]
+    blob = json.dumps(
+        [
+            ["1", "s1;0,0;-5000,0;-5000,5000;0,5000", "2;9000,0;9000,5000"],
+            ["2", "2,1,2;" + ";".join(f"{x},{y}" for x, y in corridor)],
+        ]
+    ).encode()
+    info = parse_map_info(blob)
+    assert info.corridors == [corridor]
+
+
 def test_parse_map_info_v2_record_2_is_not_a_corridor() -> None:
     # Firmware 1.36 puts the outline retraced at the grid step in record
     # 2 ("129;…") and the islands in record 3. Neither leads with the
