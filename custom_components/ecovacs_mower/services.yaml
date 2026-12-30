@@ -11,6 +11,20 @@ mow_area:
         text:
           multiple: true
           type: number
+trim_area:
+  target:
+    entity:
+      domain: lawn_mower
+      integration: ecovacs_mower
+  fields:
+    area:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 0
+          max: 999
+          mode: box
 app_ping:
   target:
     entity:

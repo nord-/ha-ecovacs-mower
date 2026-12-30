@@ -21,7 +21,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import EcovacsMowerConfigEntry
 from .controller import EcovacsController
+from .deebot_patch.border import MowTrim
 from .deebot_patch.commands import AppPing
+from .deebot_patch.hardware import profile_for_class
 from .deebot_patch.zonal import MowArea
 from .entity import EcovacsEntity
 
@@ -142,6 +144,18 @@ class EcovacsMower(EcovacsEntity[Capabilities], LawnMowerEntity):
 
         self._controller.start_polling(self._device)
         await self._execute_command(area(CleanMode.SPOT_AREA, area_ids, 1))
+
+    async def async_trim_area(self, area: int) -> None:
+        """Start a trimming job on one saved area."""
+        device_class = self._device.device_info["class"]
+        profile = profile_for_class(device_class)
+        if profile is None or not profile.trim_mowing:
+            raise HomeAssistantError(
+                f"Mower class {device_class} does not support trimming"
+            )
+
+        self._controller.start_polling(self._device)
+        await self._execute_command(MowTrim(area))
 
     async def async_app_ping(self) -> None:
         """Tell the mower the app is open, so it streams its map to everyone.

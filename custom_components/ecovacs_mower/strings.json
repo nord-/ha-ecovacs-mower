@@ -170,6 +170,16 @@
         }
       }
     },
+    "trim_area": {
+      "name": "Trim area",
+      "description": "Start a trimming job (the string trimmer along the edges) on one saved mowing area.",
+      "fields": {
+        "area": {
+          "name": "Area",
+          "description": "Saved mower area ID to trim."
+        }
+      }
+    },
     "app_ping": {
       "name": "App ping",
       "description": "Tell the mower the Ecovacs app is open, so it sends its map updates for a while. Repeat about every two minutes for live progress."

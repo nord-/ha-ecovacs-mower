@@ -626,7 +626,25 @@ The **Trim edges** button starts the app's *Trimming* job, which runs the
 string trimmer along the perimeter. It is a different task from border mowing:
 the mower reports it as `borderrotate`, and the job events carry that as
 their `job_type`. The app offers no choice of area for it, and neither does the
-button.
+button, which sends the app's own request.
+
+The `ecovacs_mower.trim_area` service starts the same job on one saved area,
+by the same area id `mow_area` takes:
+
+```yaml
+action: ecovacs_mower.trim_area
+target:
+  entity_id: lawn_mower.my_goat
+data:
+  area: 2
+```
+
+It works on the classes that have the button and answers with an error on any
+other. Choosing an area has only been seen to work on a GOAT A2000 LiDAR Pro
+(`0m52mf`, not supported here yet), where areas 1 and 2 were each trimmed on
+request. On the O1200 and A3000 LiDAR Pro only area 1 has ever been sent, so
+please report what another id does there. The service does not check that the
+area exists on the mower.
 
 The button exists on the O1200 LiDAR Pro (`2i0fns`) and the A3000 LiDAR Pro
 (`51rcxt`), the two classes where the request the app sends was captured

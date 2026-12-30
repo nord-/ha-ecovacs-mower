@@ -71,7 +71,7 @@ class MowerProfile:
     ``Capabilities`` has no field for a border job, and ``button.py`` reads it
     from the profile. ``trim_mowing`` gives it the ``mow_trim`` button, the
     app's Trimming job, and gates an entity for the same reason
-    (issue #138). ``area_nogo`` reads section 2 of a chain-dialect
+    (issue #138); the ``trim_area`` service checks the same flag. ``area_nogo`` reads section 2 of a chain-dialect
     ``onArI`` as this class's no-go zones and lets it outrank
     ``onSpecialContour``; without it the section joins the mowing zones,
     which is what every class did before one of them was checked.

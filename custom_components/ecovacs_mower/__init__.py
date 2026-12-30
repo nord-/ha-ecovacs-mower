@@ -63,6 +63,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     service.async_register_platform_entity_service(
         hass,
         DOMAIN,
+        "trim_area",
+        entity_domain="lawn_mower",
+        # Not "area_id": Home Assistant reserves that key for targeting its own
+        # areas and strips it before the entity method runs.
+        schema={vol.Required("area"): _valid_area_id},
+        func="async_trim_area",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
         "app_ping",
         entity_domain="lawn_mower",
         schema=None,
