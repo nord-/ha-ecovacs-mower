@@ -204,6 +204,47 @@ async def test_mow_area_rejects_mowers_without_spot_area() -> None:
         await mower.async_mow_area([1])
 
 
+async def test_trim_area_dispatches_through_entity_command() -> None:
+    """A class that trims builds MowTrim for the area and polls the job."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.ecovacs_mower.deebot_patch.border import MowTrim
+    from custom_components.ecovacs_mower.lawn_mower import EcovacsMower
+
+    controller = MagicMock()
+    device = MagicMock()
+    device.device_info = {"did": "did-1", "class": "51rcxt"}
+    mower = EcovacsMower(device, controller)
+    mower._execute_command = AsyncMock()
+
+    await mower.async_trim_area(2)
+
+    controller.start_polling.assert_called_once_with(device)
+    mower._execute_command.assert_awaited_once_with(MowTrim(2))
+
+
+@pytest.mark.parametrize("device_class", ["77atlz", "new000"])
+async def test_trim_area_rejects_mowers_without_trimming(device_class: str) -> None:
+    """A class without the flag, or without a profile, is turned away."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.ecovacs_mower.lawn_mower import EcovacsMower
+
+    controller = MagicMock()
+    device = MagicMock()
+    device.device_info = {"did": "did-1", "class": device_class}
+    mower = EcovacsMower(device, controller)
+    mower._execute_command = AsyncMock()
+
+    with pytest.raises(HomeAssistantError, match="does not support trimming"):
+        await mower.async_trim_area(2)
+
+    mower._execute_command.assert_not_awaited()
+    controller.start_polling.assert_not_called()
+
+
 async def test_app_ping_goes_to_any_mower_without_a_warning() -> None:
     """The app pings whatever it opens, and the mower never answers a ping.
 
