@@ -642,9 +642,13 @@ data:
 It works on the classes that have the button and answers with an error on any
 other. Choosing an area has only been seen to work on a GOAT A2000 LiDAR Pro
 (`0m52mf`, not supported here yet), where areas 1 and 2 were each trimmed on
-request. On the O1200 and A3000 LiDAR Pro only area 1 has ever been sent, so
-please report what another id does there. The service does not check that the
-area exists on the mower.
+request while the mower was already standing on that lawn, straight after mowing
+it. Started from the dock, area 2 was accepted but not trimmed: the mower turned
+back about 10 m short of the lawn and still reported the job as finished, with
+its full area. So start it at the end of a mow of the same area, and do not take
+the finished event as proof. On the O1200 and A3000 LiDAR Pro only area 1 has
+ever been sent, so please report what another id does there. The service does
+not check that the area exists on the mower.
 
 The button exists on the O1200 LiDAR Pro (`2i0fns`) and the A3000 LiDAR Pro
 (`51rcxt`), the two classes where the request the app sends was captured
