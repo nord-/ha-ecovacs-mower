@@ -17,14 +17,13 @@ trim_area:
       domain: lawn_mower
       integration: ecovacs_mower
   fields:
-    area:
+    area_ids:
       required: true
-      example: 1
+      example: "[1, 2]"
       selector:
-        number:
-          min: 0
-          max: 999
-          mode: box
+        text:
+          multiple: true
+          type: number
 app_ping:
   target:
     entity:

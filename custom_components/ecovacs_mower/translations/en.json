@@ -172,11 +172,11 @@
     },
     "trim_area": {
       "name": "Trim area",
-      "description": "Start a trimming job (the string trimmer along the edges) on one saved mowing area.",
+      "description": "Start a trimming job (the string trimmer along the edges) on one or more saved mowing areas.",
       "fields": {
-        "area": {
-          "name": "Area",
-          "description": "Saved mower area ID to trim."
+        "area_ids": {
+          "name": "Area IDs",
+          "description": "Saved mower area IDs to trim."
         }
       }
     },

@@ -205,7 +205,7 @@ async def test_mow_area_rejects_mowers_without_spot_area() -> None:
 
 
 async def test_trim_area_dispatches_through_entity_command() -> None:
-    """A class that trims builds MowTrim for the area and polls the job."""
+    """A class that trims builds MowTrim for the areas and polls the job."""
     from unittest.mock import AsyncMock, MagicMock
 
     from custom_components.ecovacs_mower.deebot_patch.border import MowTrim
@@ -217,10 +217,10 @@ async def test_trim_area_dispatches_through_entity_command() -> None:
     mower = EcovacsMower(device, controller)
     mower._execute_command = AsyncMock()
 
-    await mower.async_trim_area(2)
+    await mower.async_trim_area([1, 2])
 
     controller.start_polling.assert_called_once_with(device)
-    mower._execute_command.assert_awaited_once_with(MowTrim(2))
+    mower._execute_command.assert_awaited_once_with(MowTrim([1, 2]))
 
 
 @pytest.mark.parametrize("device_class", ["77atlz", "new000"])
@@ -239,7 +239,7 @@ async def test_trim_area_rejects_mowers_without_trimming(device_class: str) -> N
     mower._execute_command = AsyncMock()
 
     with pytest.raises(HomeAssistantError, match="does not support trimming"):
-        await mower.async_trim_area(2)
+        await mower.async_trim_area([1, 2])
 
     mower._execute_command.assert_not_awaited()
     controller.start_polling.assert_not_called()

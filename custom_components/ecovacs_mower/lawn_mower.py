@@ -145,8 +145,8 @@ class EcovacsMower(EcovacsEntity[Capabilities], LawnMowerEntity):
         self._controller.start_polling(self._device)
         await self._execute_command(area(CleanMode.SPOT_AREA, area_ids, 1))
 
-    async def async_trim_area(self, area: int) -> None:
-        """Start a trimming job on one saved area."""
+    async def async_trim_area(self, area_ids: list[int]) -> None:
+        """Start a trimming job on one or more saved areas."""
         device_class = self._device.device_info["class"]
         profile = profile_for_class(device_class)
         if profile is None or not profile.trim_mowing:
@@ -155,7 +155,7 @@ class EcovacsMower(EcovacsEntity[Capabilities], LawnMowerEntity):
             )
 
         self._controller.start_polling(self._device)
-        await self._execute_command(MowTrim(area))
+        await self._execute_command(MowTrim(area_ids))
 
     async def async_app_ping(self) -> None:
         """Tell the mower the app is open, so it streams its map to everyone.

@@ -132,7 +132,7 @@ async def test_mow_area_service_validates_area_ids(hass) -> None:
 
 
 async def test_trim_area_service_reaches_registered_entity(hass) -> None:
-    """The area arrives as a number, also from a text selector's string."""
+    """The areas arrive as numbers, also from a text selector's strings."""
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import DATA_DOMAIN_PLATFORM_ENTITIES
 
@@ -144,10 +144,10 @@ async def test_trim_area_service_reaches_registered_entity(hass) -> None:
         _attr_should_poll = False
 
         def __init__(self) -> None:
-            self.called_area: int | None = None
+            self.called_area_ids: list[int] | None = None
 
-        async def async_trim_area(self, area: int) -> None:
-            self.called_area = area
+        async def async_trim_area(self, area_ids: list[int]) -> None:
+            self.called_area_ids = area_ids
 
     entity = TestMowerEntity()
     entity.entity_id = "lawn_mower.goat"
@@ -159,16 +159,16 @@ async def test_trim_area_service_reaches_registered_entity(hass) -> None:
     await hass.services.async_call(
         "ecovacs_mower",
         "trim_area",
-        {"entity_id": entity.entity_id, "area": "2"},
+        {"entity_id": entity.entity_id, "area_ids": ["1", "2"]},
         blocking=True,
     )
 
-    assert entity.called_area == 2
+    assert entity.called_area_ids == [1, 2]
 
 
-@pytest.mark.parametrize("data", [{}, {"area": -1}, {"area": [1, 2]}])
-async def test_trim_area_service_validates_the_area(hass, data) -> None:
-    """A missing, out-of-range or plural area fails at the service boundary."""
+@pytest.mark.parametrize("data", [{}, {"area_ids": []}, {"area_ids": [1, -1]}])
+async def test_trim_area_service_validates_area_ids(hass, data) -> None:
+    """Missing, empty or out-of-range area IDs fail at the service boundary."""
     from custom_components.ecovacs_mower import async_setup
 
     await async_setup(hass, {})

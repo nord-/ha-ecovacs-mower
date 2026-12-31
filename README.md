@@ -625,30 +625,37 @@ next press works.
 The **Trim edges** button starts the app's *Trimming* job, which runs the
 string trimmer along the perimeter. It is a different task from border mowing:
 the mower reports it as `borderrotate`, and the job events carry that as
-their `job_type`. The app offers no choice of area for it, and neither does the
-button, which sends the app's own request.
+their `job_type`. The button offers no choice of area: it sends the request the
+app sent on the two models below, which names area 1.
 
-The `ecovacs_mower.trim_area` service starts the same job on one saved area,
-by the same area id `mow_area` takes:
+The `ecovacs_mower.trim_area` service starts the same job on one or more saved
+areas, by the same `area_ids` that `mow_area` takes:
 
 ```yaml
 action: ecovacs_mower.trim_area
 target:
   entity_id: lawn_mower.my_goat
 data:
-  area: 2
+  area_ids:
+    - 1
+    - 2
 ```
 
 It works on the classes that have the button and answers with an error on any
-other. Choosing an area has only been seen to work on a GOAT A2000 LiDAR Pro
-(`0m52mf`, not supported here yet), where areas 1 and 2 were each trimmed on
-request while the mower was already standing on that lawn, straight after mowing
-it. Started from the dock, area 2 was accepted but not trimmed: the mower turned
-back about 10 m short of the lawn and still reported the job as finished, with
-its full area. So start it at the end of a mow of the same area, and do not take
-the finished event as proof. On the O1200 and A3000 LiDAR Pro only area 1 has
-ever been sent, so please report what another id does there. The service does
-not check that the area exists on the mower.
+other. Like `mow_area`, it does not check that the areas exist on the mower.
+
+Choosing an area has only been tried on a GOAT A2000 LiDAR Pro (`0m52mf`, not
+supported here yet) with two saved areas. It started a trim of either area, and
+of both in one job, which the mower reported in the same form as a trim of both
+started from the app. On the O1200 and A3000 LiDAR Pro only area 1 has ever been
+sent, so please report what another id does there.
+
+On that A2000 (firmware 1.15.16) a finished job is not proof of a trim. Area 2
+is reached by a path past area 1. In four of five trims that started from the
+dock and included area 2, the mower stopped on that path, turned back and
+reported the job as finished with its full area. One of the four was started from
+the Ecovacs app, so it is the mower and not the request. Trimming area 2 straight
+after mowing it worked both times it was tried.
 
 The button exists on the O1200 LiDAR Pro (`2i0fns`) and the A3000 LiDAR Pro
 (`51rcxt`), the two classes where the request the app sends was captured
