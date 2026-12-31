@@ -167,6 +167,20 @@
         "area_ids": {
           "name": "Area IDs",
           "description": "Saved mower area IDs to mow."
+        },
+        "trim": {
+          "name": "Trim afterwards",
+          "description": "Trim the edges of the same areas once the mow is finished. Only on models that can trim."
+        }
+      }
+    },
+    "trim_area": {
+      "name": "Trim area",
+      "description": "Start a trimming job (the string trimmer along the edges) on one or more saved mowing areas.",
+      "fields": {
+        "area_ids": {
+          "name": "Area IDs",
+          "description": "Saved mower area IDs to trim."
         }
       }
     },

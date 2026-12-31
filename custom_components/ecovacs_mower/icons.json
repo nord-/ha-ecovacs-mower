@@ -189,6 +189,9 @@
     "mow_area": {
       "service": "mdi:map-marker-path"
     },
+    "trim_area": {
+      "service": "mdi:content-cut"
+    },
     "app_ping": {
       "service": "mdi:cellphone-wireless"
     }

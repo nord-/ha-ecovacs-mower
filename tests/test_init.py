@@ -26,8 +26,9 @@ async def test_async_setup_registers_the_entity_services() -> None:
         assert await async_setup(hass, {})
 
     registered = {call.args[2]: call.kwargs for call in register.call_args_list}
-    assert set(registered) == {"mow_area", "app_ping"}
+    assert set(registered) == {"mow_area", "trim_area", "app_ping"}
     assert registered["mow_area"]["func"] == "async_mow_area"
+    assert registered["trim_area"]["func"] == "async_trim_area"
     assert registered["app_ping"]["func"] == "async_app_ping"
 
     from custom_components.ecovacs_mower.lawn_mower import EcovacsMower
@@ -107,6 +108,34 @@ async def test_mow_area_service_reaches_registered_entity(hass) -> None:
     assert entity.called_area_ids == [1, 3]
 
 
+async def test_mow_area_service_passes_trim_on(hass) -> None:
+    """``trim`` reaches the entity as a bool; without it the call is unchanged."""
+    from unittest.mock import AsyncMock
+
+    from homeassistant.helpers.entity import Entity
+    from homeassistant.helpers.entity_platform import DATA_DOMAIN_PLATFORM_ENTITIES
+
+    from custom_components.ecovacs_mower import async_setup
+
+    entity = Entity()
+    entity._attr_should_poll = False
+    entity.async_mow_area = AsyncMock()
+    entity.entity_id = "lawn_mower.goat"
+    hass.data.setdefault(DATA_DOMAIN_PLATFORM_ENTITIES, {})[
+        ("lawn_mower", "ecovacs_mower")
+    ] = {entity.entity_id: entity}
+
+    await async_setup(hass, {})
+    for data in ({"area_ids": [2], "trim": True}, {"area_ids": [2]}):
+        await hass.services.async_call(
+            "ecovacs_mower",
+            "mow_area",
+            {"entity_id": entity.entity_id, **data},
+            blocking=True,
+        )
+        entity.async_mow_area.assert_awaited_with(**data)
+
+
 async def test_mow_area_service_validates_area_ids(hass) -> None:
     """Invalid area IDs fail at the service boundary."""
     from custom_components.ecovacs_mower import async_setup
@@ -126,6 +155,57 @@ async def test_mow_area_service_validates_area_ids(hass) -> None:
             "ecovacs_mower",
             "mow_area",
             {"entity_id": "lawn_mower.goat", "area_ids": [-1]},
+            blocking=True,
+        )
+
+
+async def test_trim_area_service_reaches_registered_entity(hass) -> None:
+    """The areas arrive as numbers, also from a text selector's strings."""
+    from homeassistant.helpers.entity import Entity
+    from homeassistant.helpers.entity_platform import DATA_DOMAIN_PLATFORM_ENTITIES
+
+    from custom_components.ecovacs_mower import async_setup
+
+    class TestMowerEntity(Entity):
+        """Minimal real entity for exercising HA's entity-service dispatch."""
+
+        _attr_should_poll = False
+
+        def __init__(self) -> None:
+            self.called_area_ids: list[int] | None = None
+
+        async def async_trim_area(self, area_ids: list[int]) -> None:
+            self.called_area_ids = area_ids
+
+    entity = TestMowerEntity()
+    entity.entity_id = "lawn_mower.goat"
+    hass.data.setdefault(DATA_DOMAIN_PLATFORM_ENTITIES, {})[
+        ("lawn_mower", "ecovacs_mower")
+    ] = {entity.entity_id: entity}
+
+    await async_setup(hass, {})
+    await hass.services.async_call(
+        "ecovacs_mower",
+        "trim_area",
+        {"entity_id": entity.entity_id, "area_ids": ["1", "2"]},
+        blocking=True,
+    )
+
+    assert entity.called_area_ids == [1, 2]
+
+
+@pytest.mark.parametrize("data", [{}, {"area_ids": []}, {"area_ids": [1, -1]}])
+async def test_trim_area_service_validates_area_ids(hass, data) -> None:
+    """Missing, empty or out-of-range area IDs fail at the service boundary."""
+    from custom_components.ecovacs_mower import async_setup
+
+    await async_setup(hass, {})
+
+    with pytest.raises(vol.MultipleInvalid):
+        await hass.services.async_call(
+            "ecovacs_mower",
+            "trim_area",
+            {"entity_id": "lawn_mower.goat", **data},
             blocking=True,
         )
 

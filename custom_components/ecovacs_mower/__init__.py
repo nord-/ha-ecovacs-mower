@@ -57,8 +57,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN,
         "mow_area",
         entity_domain="lawn_mower",
-        schema={vol.Required("area_ids"): AREA_IDS_SCHEMA},
+        schema={
+            vol.Required("area_ids"): AREA_IDS_SCHEMA,
+            vol.Optional("trim"): cv.boolean,
+        },
         func="async_mow_area",
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "trim_area",
+        entity_domain="lawn_mower",
+        schema={vol.Required("area_ids"): AREA_IDS_SCHEMA},
+        func="async_trim_area",
     )
     service.async_register_platform_entity_service(
         hass,

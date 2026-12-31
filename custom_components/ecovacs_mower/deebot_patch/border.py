@@ -22,6 +22,7 @@ button off every class where neither shape has been confirmed.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from deebot_client.command import Command
@@ -85,18 +86,24 @@ class MowBorder(_TaskStart):
 #     clean  {"act": "start", "content": {"type": "borderrotate", "value": "reid:1"}}
 #
 # ``reid`` read ``reid:1`` on every capture. It is not the map id — the
-# O1200's map has a different nine-digit one — and the app offers no choice of
-# area for a trim, so it is sent as a constant. Stop, pause and resume reuse
-# the job type the mower last reported and need nothing here.
+# O1200's map has a different nine-digit one — so 1 is the default and what the
+# button sends. On a GOAT A2000 LiDAR Pro (``0m52mf``) with two saved areas,
+# ``reid:1`` trimmed area 1 and ``reid:2`` trimmed area 2, so it is read as the
+# saved area's id. That mower's app does offer a choice of areas, and reported
+# ``reid:1;reid:2;`` for a trim of both, which is where the separator comes
+# from. No other class has been sent anything but 1. Stop, pause and resume
+# reuse the job type the mower last reported and need nothing here.
 _TYPE_TRIM = "borderrotate"
-_TRIM_VALUE = "reid:1"
+_TRIM_DEFAULT_AREAS = (1,)
 
 
 class _TrimClean(_TaskClean):
     """The trimming payload, before a topic is chosen."""
 
-    def __init__(self) -> None:
-        super().__init__(_TYPE_TRIM, _TRIM_VALUE)
+    def __init__(self, area_ids: Sequence[int] = _TRIM_DEFAULT_AREAS) -> None:
+        super().__init__(
+            _TYPE_TRIM, ";".join(f"reid:{area_id}" for area_id in area_ids)
+        )
 
 
 class _TrimCleanNonV2(_TrimClean, Clean):
@@ -112,18 +119,22 @@ class MowTrim(_TaskStart):
 
     _JOB_TYPE = _TYPE_TRIM
 
-    def __init__(self) -> None:
-        """Build a trimming start; it takes no argument."""
+    def __init__(self, area_ids: Sequence[int] = _TRIM_DEFAULT_AREAS) -> None:
+        """Build a trimming start for the saved areas *area_ids*."""
+        if not area_ids:
+            raise ValueError("At least one area ID is required")
+        self._area_ids = tuple(area_ids)
         self._delegates: dict[Family, Command] = {}
         super().__init__(CleanAction.START)
 
     def _get_args(self, action: CleanAction) -> dict[str, Any]:
         # Inert as a wire payload, like MowBorder's: the delegates build their
-        # own. The job type keeps repr() apart from the other task starts.
-        return {"act": action.value, "type": _TYPE_TRIM}
+        # own. The job type keeps repr() apart from the other task starts, and
+        # the area ids tell two trims apart in Command.__eq__.
+        return {"act": action.value, "type": _TYPE_TRIM, "reid": self._area_ids}
 
     def _make_delegates(self) -> dict[Family, Command]:
         return {
-            Family.NON_V2: _TrimCleanNonV2(),
-            Family.V2: _TrimCleanV2(),
+            Family.NON_V2: _TrimCleanNonV2(self._area_ids),
+            Family.V2: _TrimCleanV2(self._area_ids),
         }

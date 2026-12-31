@@ -116,7 +116,7 @@ async def test_mow_border_falls_back_to_v2_and_commits_family() -> None:
 # The Trimming request the Ecovacs app sent on a GOAT A3000 LiDAR Pro (51rcxt,
 # fw 1.13.10, issue #138) and on an O1200 LiDAR Pro (2i0fns, fw 1.13.10 and
 # 1.15.16). ``reid`` read ``reid:1`` every time, on a map whose id is a
-# different nine-digit number, so it is sent as a constant.
+# different nine-digit number, so 1 is the default and what the button sends.
 _TRIM_ARGS = {
     "act": "start",
     "content": {"type": "borderrotate", "value": "reid:1"},
@@ -133,6 +133,39 @@ def test_trim_payload_is_the_captured_request() -> None:
         command = delegate()
         assert command.NAME == name
         assert command._args == _TRIM_ARGS
+
+
+@pytest.mark.parametrize(
+    ("area_ids", "value"), [([2], "reid:2"), ([1, 2], "reid:1;reid:2")]
+)
+@pytest.mark.parametrize("family", [Family.NON_V2, Family.V2])
+async def test_trim_payload_carries_the_chosen_areas(
+    family: Family, area_ids: list[int], value: str
+) -> None:
+    # A GOAT A2000 LiDAR Pro (0m52mf) with two saved areas trimmed the second
+    # one on reid:2, and reported "reid:1;reid:2;" for the app's trim of both.
+    fake, _sent = _transport(_OK)
+    command = MowTrim(area_ids)
+
+    with patch.object(Command, "_execute", fake):
+        await command._execute(AsyncMock(), _DEVICE_INFO, AsyncMock())
+
+    assert command._delegate(family)._args == {
+        "act": "start",
+        "content": {"type": "borderrotate", "value": value},
+    }
+
+
+def test_mow_trim_equality_includes_the_areas() -> None:
+    assert MowTrim() == MowTrim([1])
+    assert MowTrim([1, 2]) == MowTrim([1, 2])
+    assert MowTrim([1]) != MowTrim([2])
+    assert MowTrim([1]) != MowTrim([1, 2])
+
+
+def test_mow_trim_requires_an_area() -> None:
+    with pytest.raises(ValueError, match="At least one area ID"):
+        MowTrim([])
 
 
 def test_trim_delegates_bypass_the_action_rewrite() -> None:
