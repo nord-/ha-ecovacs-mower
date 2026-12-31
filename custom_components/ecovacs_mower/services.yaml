@@ -11,6 +11,10 @@ mow_area:
         text:
           multiple: true
           type: number
+    trim:
+      default: false
+      selector:
+        boolean:
 trim_area:
   target:
     entity:

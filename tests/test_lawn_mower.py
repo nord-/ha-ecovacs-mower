@@ -245,6 +245,220 @@ async def test_trim_area_rejects_mowers_without_trimming(device_class: str) -> N
     controller.start_polling.assert_not_called()
 
 
+def _trimming_mower(monkeypatch):
+    """A mower that can mow areas and trim, with its commands recorded."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.ecovacs_mower import lawn_mower
+    from custom_components.ecovacs_mower.deebot_patch.zonal import MowArea
+
+    monkeypatch.setattr(lawn_mower, "_TRIM_START_DELAY", 0)
+    device = MagicMock()
+    device.device_info = {"did": "did-1", "class": "51rcxt"}
+    device.capabilities.clean.action.area = MowArea
+    mower = lawn_mower.EcovacsMower(device, MagicMock())
+    mower._execute_command = AsyncMock(return_value=True)
+    return mower
+
+
+async def _edge(mower, phase: str, trigger: str, job_type: str = "spotarea") -> None:
+    from custom_components.ecovacs_mower.deebot_patch.messages import MowerJobEdgeEvent
+
+    await mower._on_job_edge(
+        MowerJobEdgeEvent(phase=phase, trigger=trigger, job_type=job_type)
+    )
+
+
+async def _activity(mower, name: str) -> None:
+    from homeassistant.components.lawn_mower import LawnMowerActivity
+
+    mower._attr_activity = LawnMowerActivity[name]
+    await mower._continue_trim_request()
+
+
+def _sent(mower) -> list:
+    return [call.args[0] for call in mower._execute_command.await_args_list]
+
+
+def _trim_sequence(area_ids: list[int]) -> list:
+    """The commands of a mow and the trim after it."""
+    from deebot_client.models import CleanAction, CleanMode
+
+    from custom_components.ecovacs_mower.deebot_patch.border import MowTrim
+    from custom_components.ecovacs_mower.deebot_patch.commands import CleanMower
+    from custom_components.ecovacs_mower.deebot_patch.zonal import MowArea
+
+    return [
+        MowArea(CleanMode.SPOT_AREA, area_ids, 1),
+        CleanMower(CleanAction.STOP),
+        MowTrim(area_ids),
+    ]
+
+
+async def test_mow_area_with_trim_trims_once_the_mower_heads_home(monkeypatch) -> None:
+    """The order a GOAT A2000 LiDAR Pro announced it in: stop, idle, going home."""
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "start", "app")
+    await _activity(mower, "MOWING")
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "PAUSED")
+    assert len(_sent(mower)) == 1
+
+    await _activity(mower, "RETURNING")
+    assert _sent(mower) == _trim_sequence([2])
+
+    # Neither a repeated state nor the trim's own ending starts another.
+    await _activity(mower, "RETURNING")
+    await _edge(mower, "stop", "workComplete", "borderrotate")
+    await _activity(mower, "RETURNING")
+    assert len(_sent(mower)) == 3
+
+
+async def test_a_trim_follows_when_the_state_comes_before_the_stop(monkeypatch) -> None:
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([1, 2], trim=True)
+    await _edge(mower, "start", "app")
+    await _activity(mower, "RETURNING")
+    assert len(_sent(mower)) == 1
+    await _edge(mower, "stop", "workComplete")
+
+    assert _sent(mower) == _trim_sequence([1, 2])
+
+
+async def test_a_charge_break_does_not_lose_the_trim(monkeypatch) -> None:
+    """The mower goes home and docks in the middle of the mow, then resumes."""
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "start", "app")
+    await _edge(mower, "pause", "lowBattery")
+    await _activity(mower, "RETURNING")
+    await _activity(mower, "DOCKED")
+    await _edge(mower, "resume", "continue")
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "RETURNING")
+
+    assert _sent(mower) == _trim_sequence([2])
+
+
+async def test_the_stop_of_the_job_before_does_not_count(monkeypatch) -> None:
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "stop", "app", "auto")
+    await _edge(mower, "start", "app")
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "RETURNING")
+
+    assert _sent(mower) == _trim_sequence([2])
+
+
+@pytest.mark.parametrize(
+    ("edges", "activity"),
+    [
+        ([("stop", "app", "spotarea")], "RETURNING"),
+        ([("start", "app", "borderrotate")], "RETURNING"),
+        ([("start", "app", "spotarea")], "RETURNING"),
+        ([("stop", "workComplete", "spotarea")], "DOCKED"),
+        ([("stop", "workComplete", "spotarea")], "ERROR"),
+    ],
+    ids=["ended early", "other job", "new mow", "docked", "error"],
+)
+async def test_a_trim_is_dropped_with_a_warning(
+    monkeypatch, caplog, edges, activity
+) -> None:
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "start", "app")
+    for edge in edges:
+        await _edge(mower, *edge)
+    await _activity(mower, activity)
+    # Nor does a later mow that ends well bring it back.
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "RETURNING")
+
+    assert len(_sent(mower)) == 1
+    assert "The trim after the mow was not started" in caplog.text
+
+
+async def test_an_old_request_starts_nothing(monkeypatch, caplog) -> None:
+    from custom_components.ecovacs_mower import lawn_mower
+
+    mower = _trimming_mower(monkeypatch)
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "start", "app")
+    monkeypatch.setattr(lawn_mower, "_TRIM_REQUEST_MAX_AGE", -1)
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "RETURNING")
+
+    assert len(_sent(mower)) == 1
+    assert "too old" in caplog.text
+
+
+async def test_a_later_mow_without_trim_takes_the_request_back(monkeypatch) -> None:
+    mower = _trimming_mower(monkeypatch)
+
+    await mower.async_mow_area([2], trim=True)
+    await mower.async_mow_area([1])
+    await _edge(mower, "start", "app")
+    await _edge(mower, "stop", "workComplete")
+    await _activity(mower, "RETURNING")
+
+    assert len(_sent(mower)) == 2
+
+
+async def test_docking_takes_the_request_back(monkeypatch) -> None:
+    """Also between ending the trip home and starting the trim."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.ecovacs_mower import lawn_mower
+    from custom_components.ecovacs_mower.deebot_patch.border import MowTrim
+
+    mower = _trimming_mower(monkeypatch)
+    await mower.async_mow_area([2], trim=True)
+    await _edge(mower, "start", "app")
+    await _edge(mower, "stop", "workComplete")
+
+    async def _dock_meanwhile(_delay: float) -> None:
+        await mower.async_dock()
+
+    monkeypatch.setattr(
+        lawn_mower.asyncio, "sleep", AsyncMock(side_effect=_dock_meanwhile)
+    )
+    await _activity(mower, "RETURNING")
+
+    assert MowTrim([2]) not in _sent(mower)
+
+
+async def test_a_refused_mow_leaves_no_request(monkeypatch) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    mower = _trimming_mower(monkeypatch)
+    mower._execute_command.side_effect = HomeAssistantError("locked")
+
+    with pytest.raises(HomeAssistantError):
+        await mower.async_mow_area([2], trim=True)
+
+    assert mower._trim_request is None
+
+
+async def test_mow_area_with_trim_rejects_mowers_without_trimming(monkeypatch) -> None:
+    """Refused before the mow starts, not after it."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    mower = _trimming_mower(monkeypatch)
+    mower._device.device_info["class"] = "77atlz"
+
+    with pytest.raises(HomeAssistantError, match="does not support trimming"):
+        await mower.async_mow_area([2], trim=True)
+
+    mower._execute_command.assert_not_awaited()
+
+
 async def test_app_ping_goes_to_any_mower_without_a_warning() -> None:
     """The app pings whatever it opens, and the mower never answers a ping.
 

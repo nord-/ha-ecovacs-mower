@@ -108,6 +108,34 @@ async def test_mow_area_service_reaches_registered_entity(hass) -> None:
     assert entity.called_area_ids == [1, 3]
 
 
+async def test_mow_area_service_passes_trim_on(hass) -> None:
+    """``trim`` reaches the entity as a bool; without it the call is unchanged."""
+    from unittest.mock import AsyncMock
+
+    from homeassistant.helpers.entity import Entity
+    from homeassistant.helpers.entity_platform import DATA_DOMAIN_PLATFORM_ENTITIES
+
+    from custom_components.ecovacs_mower import async_setup
+
+    entity = Entity()
+    entity._attr_should_poll = False
+    entity.async_mow_area = AsyncMock()
+    entity.entity_id = "lawn_mower.goat"
+    hass.data.setdefault(DATA_DOMAIN_PLATFORM_ENTITIES, {})[
+        ("lawn_mower", "ecovacs_mower")
+    ] = {entity.entity_id: entity}
+
+    await async_setup(hass, {})
+    for data in ({"area_ids": [2], "trim": True}, {"area_ids": [2]}):
+        await hass.services.async_call(
+            "ecovacs_mower",
+            "mow_area",
+            {"entity_id": entity.entity_id, **data},
+            blocking=True,
+        )
+        entity.async_mow_area.assert_awaited_with(**data)
+
+
 async def test_mow_area_service_validates_area_ids(hass) -> None:
     """Invalid area IDs fail at the service boundary."""
     from custom_components.ecovacs_mower import async_setup

@@ -430,6 +430,9 @@ it sends the requested zones directly to the targeted mower and does not
 attempt to determine whether the specified zones actually exist on the
 mower.
 
+On a model that can trim, `trim: true` trims the edges of the same zones once
+the mow is finished; see [Trimming](#trimming).
+
 Once a zone job is running, *Pause*, *Start* (which resumes it) and **End
 mowing task** work on it like on any other job. The mower insists on being
 told which kind of job it is in: a resume that names the wrong kind is
@@ -644,18 +647,35 @@ data:
 It works on the classes that have the button and answers with an error on any
 other. Like `mow_area`, it does not check that the areas exist on the mower.
 
-Choosing an area has only been tried on a GOAT A2000 LiDAR Pro (`0m52mf`, not
-supported here yet) with two saved areas. It started a trim of either area, and
-of both in one job, which the mower reported in the same form as a trim of both
-started from the app. On the O1200 and A3000 LiDAR Pro only area 1 has ever been
-sent, so please report what another id does there.
+To mow an area and then trim it, add `trim: true` to `mow_area`:
 
-On that A2000 (firmware 1.15.16) a finished job is not proof of a trim. Area 2
-is reached by a path past area 1. In four of five trims that started from the
-dock and included area 2, the mower stopped on that path, turned back and
-reported the job as finished with its full area. One of the four was started from
-the Ecovacs app, so it is the mower and not the request. Trimming area 2 straight
-after mowing it worked both times it was tried.
+```yaml
+action: ecovacs_mower.mow_area
+target:
+  entity_id: lawn_mower.my_goat
+data:
+  area_ids:
+    - 2
+  trim: true
+```
+
+When the mower announces that the mow is complete and heads home, the
+integration ends that trip and starts the trim. The trim is dropped, with a
+warning in the log, if the mow is ended early, another job starts or the mower
+is sent to its dock. It is also lost if Home Assistant restarts during the mow.
+
+Choosing an area has only been tried on a GOAT A2000 LiDAR Pro (`0m52mf`, not
+supported here yet) with two saved areas. On the O1200 and A3000 LiDAR Pro only
+area 1 has ever been sent, so please report what another id does there.
+
+**A finished trim is not proof of a trim.** If the way to the area is difficult,
+the mower may give up on it and still report the job as finished, with its full
+area. On that A2000 (firmware 1.15.16) area 2 lies at the end of an uneven path
+that turns the mower aside as it drives. Four of five trims that had to take the
+path from the dock ended there. This is the mower's own behaviour: a trim
+started from the Ecovacs app ended the same way. A mow gets through on the same
+path, and trimming area 2 straight after mowing it worked both times it was
+tried.
 
 The button exists on the O1200 LiDAR Pro (`2i0fns`) and the A3000 LiDAR Pro
 (`51rcxt`), the two classes where the request the app sends was captured
